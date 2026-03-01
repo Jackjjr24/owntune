@@ -1,7 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import '../../../../core/providers/audio_providers.dart';
-import '../../../../core/services/spotify_auth_service.dart';
 
 class SplashScreen extends ConsumerStatefulWidget {
   const SplashScreen({super.key});
@@ -30,30 +28,12 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
   }
 
   Future<void> _initializeApp() async {
-    // Initialize Spotify Auth Service
-    final authService = SpotifyAuthService();
-    await authService.initialize();
-    
-    // Initialize Spotify service for search (client credentials)
-    final spotifyService = ref.read(spotifyServiceProvider);
-    
-    try {
-      await spotifyService.authenticate();
-    } catch (e) {
-      // Show error but continue
-      debugPrint('Failed to authenticate with Spotify: $e');
-    }
-
     // Wait for animation to complete
     await Future.delayed(const Duration(seconds: 3));
 
     if (mounted) {
-      // Check if user is authenticated
-      if (authService.isAuthenticated) {
-        Navigator.of(context).pushReplacementNamed('/home');
-      } else {
-        Navigator.of(context).pushReplacementNamed('/login');
-      }
+      // Go directly to home - no authentication needed
+      Navigator.of(context).pushReplacementNamed('/home');
     }
   }
 

@@ -104,10 +104,20 @@ flutter pub get
 2. Create a new app
 3. Note down your **Client ID** and **Client Secret**
 4. Add redirect URI: `owntune://callback`
+5. Open `lib/core/config/app_config.dart` and replace the placeholders:
+   ```dart
+   spotifyClientId = box.get(
+     'spotify_client_id',
+     defaultValue: 'YOUR_SPOTIFY_CLIENT_ID',  // ← Replace with your Client ID
+   );
+   
+   spotifyClientSecret = box.get(
+     'spotify_client_secret',
+     defaultValue: 'YOUR_SPOTIFY_CLIENT_SECRET',  // ← Replace with your Client Secret
+   );
+   ```
 
-5. Update the credentials in the app:
-   - Open the app and go to Settings
-   - Or manually edit `lib/core/config/app_config.dart`
+**Important:** Never commit your API keys to a public repository!
 
 ### Step 4: Run the App
 

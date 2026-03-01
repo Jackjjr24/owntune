@@ -44,6 +44,11 @@ app.*.map.json
 # Environment files
 .env
 .env.*
+!.env.example
 
 # Spotify API Keys
 spotify_credentials.json
+
+# Hive database (contains stored API keys)
+*.hive
+*.lock

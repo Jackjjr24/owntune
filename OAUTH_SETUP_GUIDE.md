@@ -60,8 +60,8 @@ The app now supports full Spotify OAuth 2.0 authentication, allowing users to:
 ### Step 3: Note Your Credentials
 
 Your credentials are already configured in `lib/core/config/app_config.dart`:
-- **Client ID**: `d7e1ab7f09fe4fb7aa285dfe893e9b77`
-- **Client Secret**: `e94433a200ce431bb9ab5f41b4db971e`
+- **Client ID**: `YOUR_SPOTIFY_CLIENT_ID`
+- **Client Secret**: `YOUR_SPOTIFY_CLIENT_SECRET`
 - **Redirect URI**: `owntune://callback`
 
 ### Step 4: Set App to Development Mode

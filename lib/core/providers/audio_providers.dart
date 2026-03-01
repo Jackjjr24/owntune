@@ -1,26 +1,17 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:just_audio/just_audio.dart';
 import '../models/track.dart';
-import '../models/audio_stream.dart';
+import '../models/audio_stream.dart' as audio_stream;
 import '../models/playlist.dart';
 import '../services/audio_player_service.dart';
-import '../services/spotify_service.dart';
-import '../services/spotify_auth_service.dart';
 import '../services/lyrics_service.dart';
-
-/// Auth Service Provider
-final authServiceProvider = Provider<SpotifyAuthService>((ref) {
-  return SpotifyAuthService();
-});
+import '../services/local_music_service.dart';
+import '../services/youtube_playlist_service.dart';
+import '../services/playlist_manager_service.dart';
 
 /// Audio Player Service Provider
 final audioPlayerServiceProvider = Provider<AudioPlayerService>((ref) {
   return AudioPlayerService();
-});
-
-/// Spotify Service Provider
-final spotifyServiceProvider = Provider<SpotifyService>((ref) {
-  return SpotifyService();
 });
 
 /// Lyrics Service Provider
@@ -28,75 +19,33 @@ final lyricsServiceProvider = Provider<LyricsService>((ref) {
   return LyricsService();
 });
 
-/// User Authentication State Provider
+/// YouTube Playlist Service Provider
+final youtubePlaylistServiceProvider = Provider<YouTubePlaylistService>((ref) {
+  return YouTubePlaylistService();
+});
+
+/// Playlist Manager Service Provider
+final playlistManagerServiceProvider = Provider<PlaylistManagerService>((ref) {
+  return PlaylistManagerService();
+});
+
+/// User Authentication State Provider (Always authenticated - no Spotify needed)
 final userAuthStateProvider = StreamProvider<bool>((ref) {
-  final authService = ref.watch(authServiceProvider);
-  // Emit periodic checks of auth state
-  return Stream.periodic(const Duration(seconds: 1), (_) {
-    return authService.isAuthenticated;
-  }).distinct();
+  return Stream.value(true);
 });
 
-/// User Playlists Provider
+/// User Playlists Provider (YouTube Music playlists only)
 final userPlaylistsProvider = FutureProvider<List<Playlist>>((ref) async {
-  final service = ref.watch(spotifyServiceProvider);
-  
-  if (!service.isUserAuthenticated) {
-    return [];
-  }
-  
-  try {
-    return await service.getUserPlaylists();
-  } catch (e) {
-    return [];
-  }
+  final playlistManager = ref.watch(playlistManagerServiceProvider);
+  await playlistManager.initialize();
+  return await playlistManager.getAllPlaylists();
 });
 
-/// User Liked Songs Provider
-final userLikedSongsProvider = FutureProvider<List<Track>>((ref) async {
-  final service = ref.watch(spotifyServiceProvider);
-  
-  if (!service.isUserAuthenticated) {
-    return [];
-  }
-  
-  try {
-    return await service.getUserSavedTracks(limit: 50);
-  } catch (e) {
-    return [];
-  }
-});
-
-/// User Top Tracks Provider
-final userTopTracksProvider = FutureProvider.family<List<Track>, String>((ref, timeRange) async {
-  final service = ref.watch(spotifyServiceProvider);
-  
-  if (!service.isUserAuthenticated) {
-    return [];
-  }
-  
-  try {
-    return await service.getUserTopTracks(timeRange: timeRange, limit: 20);
-  } catch (e) {
-    return [];
-  }
-});
-
-/// User Profile Provider
-final userProfileProvider = FutureProvider<Map<String, dynamic>?>((ref) async {
-  final service = ref.watch(spotifyServiceProvider);
-  
-  if (!service.isUserAuthenticated) {
-    return null;
-  }
-  
-  return await service.getUserProfile();
-});
-
-/// Playlist Tracks Provider
+/// Playlist Tracks Provider (Get tracks from stored playlist data)
 final playlistTracksProvider = FutureProvider.family<List<Track>, String>((ref, playlistId) async {
-  final service = ref.watch(spotifyServiceProvider);
-  return await service.getPlaylistTracks(playlistId);
+  final playlistManager = ref.watch(playlistManagerServiceProvider);
+  final playlist = await playlistManager.getPlaylist(playlistId);
+  return playlist?.tracks ?? [];
 });
 
 /// Current Track Provider
@@ -145,12 +94,19 @@ final currentQueueIndexProvider = StateProvider<int>((ref) {
   return service.currentIndex;
 });
 
-/// Search Results Provider
+/// Search Results Provider (YouTube search only)
 final searchResultsProvider = FutureProvider.family<List<Track>, String>((ref, query) async {
   if (query.isEmpty) return [];
   
-  final service = ref.watch(spotifyServiceProvider);
-  return await service.searchTracks(query);
+  // Search only in local tracks for now
+  // TODO: Implement YouTube search if needed
+  final hasPermission = await ref.watch(localMusicPermissionProvider.future);
+  if (!hasPermission) {
+    return [];
+  }
+  
+  final localService = ref.watch(localMusicServiceProvider);
+  return await localService.searchLocal(query);
 });
 
 /// Lyrics Provider
@@ -164,7 +120,7 @@ final lyricsProvider = FutureProvider.family<LyricsResult?, Track>((ref, track) 
 });
 
 /// Current Audio Stream Provider
-final currentAudioStreamProvider = StateProvider<AudioStreamResult?>((ref) {
+final currentAudioStreamProvider = StateProvider<audio_stream.AudioStreamResult?>((ref) {
   final service = ref.watch(audioPlayerServiceProvider);
   return service.currentStream;
 });
@@ -174,3 +130,55 @@ final shuffleModeProvider = StateProvider<bool>((ref) => false);
 
 /// Repeat Mode Provider
 final repeatModeProvider = StateProvider<LoopMode>((ref) => LoopMode.off);
+
+/// Local Music Service Provider
+final localMusicServiceProvider = Provider<LocalMusicService>((ref) {
+  return LocalMusicService();
+});
+
+/// Local Music Permission State Provider
+final localMusicPermissionProvider = FutureProvider<bool>((ref) async {
+  final service = ref.watch(localMusicServiceProvider);
+  return await service.checkPermission();
+});
+
+/// Local Tracks Provider
+final localTracksProvider = FutureProvider<List<Track>>((ref) async {
+  final service = ref.watch(localMusicServiceProvider);
+  final hasPermission = await ref.watch(localMusicPermissionProvider.future);
+  
+  if (!hasPermission) {
+    return [];
+  }
+  
+  return await service.scanLocalMusic();
+});
+
+/// Combined Search Provider (Local only, no Spotify)
+final combinedSearchProvider = FutureProvider.family<List<Track>, String>((ref, query) async {
+  if (query.isEmpty) return [];
+  
+  // Only search local if permission granted
+  final hasPermission = await ref.watch(localMusicPermissionProvider.future);
+  if (!hasPermission) {
+    return [];
+  }
+  
+  final localService = ref.watch(localMusicServiceProvider);
+  final localResults = await localService.searchLocal(query);
+  
+  return localResults;
+});
+
+/// Imported Playlists Provider (from YouTube Music)
+final importedPlaylistsProvider = FutureProvider<List<Playlist>>((ref) async {
+  final playlistManager = ref.watch(playlistManagerServiceProvider);
+  await playlistManager.initialize();
+  return await playlistManager.getAllPlaylists();
+});
+
+/// All Playlists Provider (YouTube Music only - no Spotify)
+final allPlaylistsProvider = FutureProvider<List<Playlist>>((ref) async {
+  final importedPlaylists = await ref.watch(importedPlaylistsProvider.future);
+  return importedPlaylists;
+});

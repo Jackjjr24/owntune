@@ -139,8 +139,8 @@ uriLinkStream.listen((Uri? uri) {
 ### 9. Configuration Files
 
 - **Credentials**: [lib/core/config/app_config.dart](lib/core/config/app_config.dart)
-  - Client ID: `d7e1ab7f09fe4fb7aa285dfe893e9b77`
-  - Client Secret: `e94433a200ce431bb9ab5f41b4db971e`
+  - Client ID: `YOUR_SPOTIFY_CLIENT_ID`
+  - Client Secret: `YOUR_SPOTIFY_CLIENT_SECRET`
   - Redirect URI: `owntune://callback`
 
 - **Dependencies**: [pubspec.yaml](pubspec.yaml)

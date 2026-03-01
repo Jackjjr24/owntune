@@ -87,122 +87,131 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
     Duration? duration,
     bool isPlaying,
   ) {
-    return Column(
-      children: [
-        const Spacer(),
-
-        // Album Art
-        Padding(
-          padding: const EdgeInsets.all(32.0),
-          child: GlassmorphicContainer(
-            width: double.infinity,
-            height: 350,
-            borderRadius: 24,
-            blur: 20,
-            alignment: Alignment.center,
-            border: 2,
-            linearGradient: LinearGradient(
-              colors: [
-                Colors.white.withOpacity(0.1),
-                Colors.white.withOpacity(0.05),
-              ],
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-            ),
-            borderGradient: LinearGradient(
-              colors: [
-                Colors.white.withOpacity(0.2),
-                Colors.white.withOpacity(0.1),
-              ],
-            ),
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(24),
-              child: track.albumArtUrl != null
-                  ? CachedNetworkImage(
-                      imageUrl: track.albumArtUrl!,
-                      fit: BoxFit.cover,
-                      width: double.infinity,
-                      height: double.infinity,
-                      errorWidget: (context, url, error) => Container(
-                        color: Colors.grey[800],
-                        child: const Icon(Icons.music_note, size: 100),
-                      ),
-                    )
-                  : Container(
-                      color: Colors.grey[800],
-                      child: const Icon(Icons.music_note, size: 100),
-                    ),
-            ),
-          ),
+    return SingleChildScrollView(
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+          minHeight: MediaQuery.of(context).size.height - MediaQuery.of(context).padding.top - kToolbarHeight,
         ),
-
-        const SizedBox(height: 32),
-
-        // Track Info
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 32.0),
+        child: IntrinsicHeight(
           child: Column(
             children: [
-              Text(
-                track.name,
-                style: Theme.of(context).textTheme.displayMedium,
-                textAlign: TextAlign.center,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
+              const SizedBox(height: 32),
+
+              // Album Art
+              Padding(
+                padding: const EdgeInsets.all(32.0),
+                child: GlassmorphicContainer(
+                  width: double.infinity,
+                  height: 350,
+                  borderRadius: 24,
+                  blur: 20,
+                  alignment: Alignment.center,
+                  border: 2,
+                  linearGradient: LinearGradient(
+                    colors: [
+                      Colors.white.withOpacity(0.1),
+                      Colors.white.withOpacity(0.05),
+                    ],
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                  ),
+                  borderGradient: LinearGradient(
+                    colors: [
+                      Colors.white.withOpacity(0.2),
+                      Colors.white.withOpacity(0.1),
+                    ],
+                  ),
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(24),
+                    child: track.albumArtUrl != null
+                        ? CachedNetworkImage(
+                            imageUrl: track.albumArtUrl!,
+                            fit: BoxFit.cover,
+                            width: double.infinity,
+                            height: double.infinity,
+                            errorWidget: (context, url, error) => Container(
+                              color: Colors.grey[800],
+                              child: const Icon(Icons.music_note, size: 100),
+                            ),
+                          )
+                        : Container(
+                            color: Colors.grey[800],
+                            child: const Icon(Icons.music_note, size: 100),
+                          ),
+                  ),
+                ),
               ),
-              const SizedBox(height: 8),
-              Text(
-                track.artistName,
-                style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                      color: Colors.white70,
+
+              const SizedBox(height: 32),
+
+              // Track Info
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 32.0),
+                child: Column(
+                  children: [
+                    Text(
+                      track.name,
+                      style: Theme.of(context).textTheme.headlineMedium,
+                      textAlign: TextAlign.center,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
                     ),
-                textAlign: TextAlign.center,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
+                    const SizedBox(height: 8),
+                    Text(
+                      track.artistName,
+                      style: Theme.of(context).textTheme.bodyLarge?.copyWith(
+                            color: Colors.white70,
+                          ),
+                      textAlign: TextAlign.center,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ],
+                ),
               ),
+
+              const SizedBox(height: 32),
+
+              // Progress Bar
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 32.0),
+                child: Column(
+                  children: [
+                    Slider(
+                      value: position.inSeconds.toDouble(),
+                      max: (duration?.inSeconds ?? 1).toDouble(),
+                      onChanged: (value) {
+                        final audioService = ref.read(audioPlayerServiceProvider);
+                        audioService.seek(Duration(seconds: value.toInt()));
+                      },
+                    ),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Text(
+                          _formatDuration(position),
+                          style: Theme.of(context).textTheme.bodySmall,
+                        ),
+                        Text(
+                          _formatDuration(duration ?? Duration.zero),
+                          style: Theme.of(context).textTheme.bodySmall,
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+
+              const SizedBox(height: 16),
+
+              // Player Controls
+              const PlayerControls(),
+
+              const SizedBox(height: 32),
             ],
           ),
         ),
-
-        const SizedBox(height: 32),
-
-        // Progress Bar
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 32.0),
-          child: Column(
-            children: [
-              Slider(
-                value: position.inSeconds.toDouble(),
-                max: (duration?.inSeconds ?? 1).toDouble(),
-                onChanged: (value) {
-                  final audioService = ref.read(audioPlayerServiceProvider);
-                  audioService.seek(Duration(seconds: value.toInt()));
-                },
-              ),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Text(
-                    _formatDuration(position),
-                    style: Theme.of(context).textTheme.bodySmall,
-                  ),
-                  Text(
-                    _formatDuration(duration ?? Duration.zero),
-                    style: Theme.of(context).textTheme.bodySmall,
-                  ),
-                ],
-              ),
-            ],
-          ),
-        ),
-
-        const SizedBox(height: 16),
-
-        // Player Controls
-        const PlayerControls(),
-
-        const Spacer(),
-      ],
+      ),
     );
   }
 

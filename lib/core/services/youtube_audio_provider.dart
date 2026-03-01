@@ -26,20 +26,29 @@ class YouTubeAudioProvider {
     }
     
     try {
-      // Try YouTube first (most reliable)
+      // Try YouTube first (now with working proxy for 403 issues)
+      if (kDebugMode) {
+        print('🔍 Trying YouTube...');
+      }
       final result = await _searchYouTube(track);
       if (result != null) {
         _currentSource = AudioSource.youtube;
+        if (kDebugMode) {
+          print('✓ Using YouTube stream');
+        }
         return result;
       }
       
       // Fallback to Piped
       if (kDebugMode) {
-        print('YouTube failed, trying Piped...');
+        print('YouTube failed, trying Piped instances...');
       }
       final pipedResult = await _searchPiped(track);
       if (pipedResult != null) {
         _currentSource = AudioSource.piped;
+        if (kDebugMode) {
+          print('✓ Using Piped stream');
+        }
         return pipedResult;
       }
       
@@ -50,6 +59,9 @@ class YouTubeAudioProvider {
       final invidiousResult = await _searchInvidious(track);
       if (invidiousResult != null) {
         _currentSource = AudioSource.invidious;
+        if (kDebugMode) {
+          print('✓ Using Invidious stream');
+        }
         return invidiousResult;
       }
       
@@ -71,31 +83,62 @@ class YouTubeAudioProvider {
       // Build search query with track name and artist
       final query = _buildSearchQuery(track);
       
+      if (kDebugMode) {
+        print('🔍 Searching YouTube for: $query');
+      }
+      
       // Search YouTube
       final searchResults = await _youtube.search.search(query);
       
       if (searchResults.isEmpty) {
+        if (kDebugMode) {
+          print('⚠️  No YouTube search results found');
+        }
         return null;
+      }
+      
+      if (kDebugMode) {
+        print('📋 Found ${searchResults.length} results');
       }
       
       // Find the best match using fuzzy matching
       final bestMatch = _findBestMatch(searchResults, track);
       
       if (bestMatch == null) {
+        if (kDebugMode) {
+          print('⚠️  No suitable match found');
+        }
         return null;
       }
       
       if (kDebugMode) {
-        print('Best match: ${bestMatch.title} by ${bestMatch.author}');
+        print('✓ Best match: ${bestMatch.title} by ${bestMatch.author}');
+        print('  Video ID: ${bestMatch.id}');
       }
       
       // Get the video manifest
+      if (kDebugMode) {
+        print('⏳ Fetching video manifest...');
+      }
+      
       final manifest = await _youtube.videos.streamsClient.getManifest(bestMatch.id);
+      
+      if (kDebugMode) {
+        print('✓ Manifest received');
+        print('  Audio streams: ${manifest.audioOnly.length}');
+      }
       
       // Get audio-only stream (prefer highest quality)
       final audioStream = manifest.audioOnly
           .where((s) => s.codec.mimeType.contains('audio'))
-          .reduce((a, b) => a.bitrate > b.bitrate ? a : b);
+          .reduce((a, b) => a.bitrate.kiloBitsPerSecond > b.bitrate.kiloBitsPerSecond ? a : b);
+      
+      if (kDebugMode) {
+        print('🎵 Selected audio stream:');
+        print('  Bitrate: ${audioStream.bitrate.kiloBitsPerSecond} kbps');
+        print('  Codec: ${audioStream.codec.mimeType}');
+        print('  Size: ${(audioStream.size.totalBytes / 1024 / 1024).toStringAsFixed(2)} MB');
+      }
       
       return AudioStreamResult(
         url: audioStream.url.toString(),
@@ -105,9 +148,16 @@ class YouTubeAudioProvider {
         thumbnailUrl: bestMatch.thumbnails.highResUrl,
         quality: _getQualityFromBitrate(audioStream.bitrate.kiloBitsPerSecond.toInt()),
       );
-    } catch (e) {
+    } catch (e, stackTrace) {
       if (kDebugMode) {
-        print('YouTube search error: $e');
+        print('❌ YouTube search error: $e');
+        print('Stack trace: $stackTrace');
+        
+        if (e.toString().contains('VideoUnavailableException')) {
+          print('⚠️  Video is unavailable (may be private, deleted, or age-restricted)');
+        } else if (e.toString().contains('VideoRequiresPurchaseException')) {
+          print('⚠️  Video requires purchase');
+        }
       }
       return null;
     }

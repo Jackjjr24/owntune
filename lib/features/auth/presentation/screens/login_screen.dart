@@ -12,6 +12,64 @@ class LoginScreen extends ConsumerStatefulWidget {
 class _LoginScreenState extends ConsumerState<LoginScreen> {
   bool _isLoading = false;
 
+  @override
+  void initState() {
+    super.initState();
+    _checkExistingAuth();
+  }
+
+  Future<void> _checkExistingAuth() async {
+    final authService = SpotifyAuthService();
+    await authService.initialize();
+    if (authService.isAuthenticated && mounted) {
+      // Show option to logout or continue
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        _showAuthDialog();
+      });
+    }
+  }
+
+  Future<void> _showAuthDialog() async {
+    final shouldLogout = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Already Logged In'),
+        content: const Text(
+          'You are already logged in. If you\'re having issues loading playlists, try logging out and logging in again.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Continue to Home'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Logout & Re-login'),
+          ),
+        ],
+      ),
+    );
+
+    if (shouldLogout == true && mounted) {
+      await _handleLogout();
+    } else if (shouldLogout == false && mounted) {
+      Navigator.of(context).pushReplacementNamed('/home');
+    }
+  }
+
+  Future<void> _handleLogout() async {
+    final authService = SpotifyAuthService();
+    await authService.logout();
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Logged out successfully. Please login again.'),
+          backgroundColor: Colors.green,
+        ),
+      );
+    }
+  }
+
   Future<void> _handleLogin() async {
     setState(() {
       _isLoading = true;

@@ -6,12 +6,14 @@ class TrackListTile extends StatelessWidget {
   final Track track;
   final VoidCallback onTap;
   final VoidCallback? onMoreTap;
+  final Widget? trailing;
 
   const TrackListTile({
     super.key,
     required this.track,
     required this.onTap,
     this.onMoreTap,
+    this.trailing,
   });
 
   @override
@@ -60,6 +62,10 @@ class TrackListTile extends StatelessWidget {
       trailing: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
+          if (trailing != null) ...[
+            trailing!,
+            const SizedBox(width: 8),
+          ],
           Text(
             track.displayDuration,
             style: Theme.of(context).textTheme.bodySmall,

@@ -68,17 +68,27 @@ class SpotifyService {
     if (_authService.isAuthenticated) {
       _accessToken = await _authService.getValidAccessToken();
       if (_accessToken != null) {
+        if (kDebugMode) {
+          print('Using user access token');
+        }
         return;
       }
     }
     
     // If user token required but not available, throw error
     if (requireUser) {
-      throw Exception('User authentication required');
+      if (kDebugMode) {
+        print('User authentication required but not authenticated');
+      }
+      throw Exception('User authentication required. Please login with Spotify.');
     }
     
     // Fall back to client credentials for search
     if (!isAuthenticated) {
+      if (kDebugMode) {
+        print('No valid token, getting client credentials...');
+      }
+      
       // Try to load from cache first
       final box = await Hive.openBox('cache');
       final cachedToken = box.get('spotify_token');
@@ -160,10 +170,30 @@ class SpotifyService {
       );
       
       final items = response.data['items'] as List;
-      return items.map((item) => Playlist.fromSpotify(item)).toList();
+      final playlists = items.map((item) => Playlist.fromSpotify(item)).toList();
+      
+      if (kDebugMode) {
+        print('✅ Successfully loaded ${playlists.length} playlists');
+      }
+      
+      return playlists;
     } catch (e) {
       if (kDebugMode) {
         print('Get user playlists error: $e');
+        if (e is DioException && e.response?.statusCode == 403) {
+          print('\n════════════════════════════════════════');
+          print('⚠️  SPOTIFY 403 ERROR - USER NOT REGISTERED');
+          print('════════════════════════════════════════');
+          print('API Response: ${e.response?.data}');
+          print('\nPossible reasons:');
+          print('1. Email not fully registered (wait 10 minutes)');
+          print('2. Email mismatch (check Spotify login email)');
+          print('3. Not saved in Dashboard properly');
+          print('\nMeanwhile, you can:');
+          print('• Search for songs and play them');
+          print('• Use the app without playlists');
+          print('════════════════════════════════════════\n');
+        }
       }
       rethrow;
     }
@@ -246,51 +276,46 @@ class SpotifyService {
       return null;
     }
   }
-
-  // Get user playlists
-  Future<List<Playlist>> getUserPlaylists() async {
-    await _ensureAuthenticated(requireUser: true);
-    
-    try {
-      final response = await _dio.get(
-        'https://api.spotify.com/v1/me/playlists',
-        options: Options(
-          headers: {'Authorization': 'Bearer $_accessToken'},
-        ),
-      );
-      
-      final items = response.data['items'] as List;
-      return items.map((item) => Playlist.fromSpotify(item)).toList();
-    } catch (e) {
-      if (kDebugMode) {
-        print('Get user playlists error: $e');
-      }
-      return [];
-    }
-  }
   
   // Get playlist tracks
   Future<List<Track>> getPlaylistTracks(String playlistId) async {
-    await _ensureAuthenticated();
+    // User playlists require user authentication
+    await _ensureAuthenticated(requireUser: true);
     
     try {
+      if (kDebugMode) {
+        print('Fetching tracks for playlist: $playlistId');
+      }
+      
       final response = await _dio.get(
         'https://api.spotify.com/v1/playlists/$playlistId/tracks',
+        queryParameters: {
+          'limit': 100,
+        },
         options: Options(
           headers: {'Authorization': 'Bearer $_accessToken'},
         ),
       );
       
       final items = response.data['items'] as List;
-      return items
+      final tracks = items
           .where((item) => item['track'] != null)
           .map((item) => Track.fromSpotify(item['track']))
           .toList();
+      
+      if (kDebugMode) {
+        print('Loaded ${tracks.length} tracks from playlist');
+      }
+      
+      return tracks;
     } catch (e) {
       if (kDebugMode) {
         print('Get playlist tracks error: $e');
+        if (e is DioException) {
+          print('Response: ${e.response?.data}');
+        }
       }
-      return [];
+      rethrow;
     }
   }
   

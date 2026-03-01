@@ -143,6 +143,10 @@ class SpotifyAuthService {
   /// Exchange authorization code for access token
   Future<bool> _exchangeCodeForTokens(String code) async {
     try {
+      if (kDebugMode) {
+        print('Exchanging authorization code for tokens...');
+      }
+      
       final credentials = base64Encode(
         utf8.encode('${AppConfig.spotifyClientId}:${AppConfig.spotifyClientSecret}'),
       );
@@ -162,16 +166,25 @@ class SpotifyAuthService {
         ),
       );
       
+      if (kDebugMode) {
+        print('Token exchange response: ${response.statusCode}');
+      }
+      
       await _saveTokens(response.data);
       
       if (kDebugMode) {
         print('Successfully authenticated with Spotify');
+        print('Token expires in: ${response.data['expires_in']} seconds');
       }
       
       return true;
     } catch (e) {
       if (kDebugMode) {
         print('Error exchanging code for tokens: $e');
+        if (e is DioException) {
+          print('Response data: ${e.response?.data}');
+          print('Status code: ${e.response?.statusCode}');
+        }
       }
       return false;
     }

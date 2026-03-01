@@ -10,6 +10,8 @@ class Track extends Equatable {
   final int durationMs;
   final String? previewUrl;
   final String uri;
+  final bool isLocal; // Is this a local file?
+  final String? localPath; // Path to local file
   
   const Track({
     required this.id,
@@ -21,6 +23,8 @@ class Track extends Equatable {
     required this.durationMs,
     this.previewUrl,
     required this.uri,
+    this.isLocal = false,
+    this.localPath,
   });
   
   factory Track.fromSpotify(Map<String, dynamic> json) {
@@ -38,6 +42,28 @@ class Track extends Equatable {
       durationMs: json['duration_ms'] as int? ?? 0,
       previewUrl: json['preview_url'] as String?,
       uri: json['uri'] as String,
+      isLocal: false,
+    );
+  }
+  
+  factory Track.fromLocal({
+    required String id,
+    required String title,
+    required String artist,
+    required String album,
+    required int duration,
+    required String filePath,
+  }) {
+    return Track(
+      id: id,
+      name: title,
+      artistName: artist,
+      artists: [artist],
+      albumName: album,
+      durationMs: duration,
+      uri: filePath,
+      isLocal: true,
+      localPath: filePath,
     );
   }
   
@@ -51,5 +77,5 @@ class Track extends Equatable {
   }
   
   @override
-  List<Object?> get props => [id];
+  List<Object?> get props => [id, isLocal];
 }

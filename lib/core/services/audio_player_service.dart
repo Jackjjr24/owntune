@@ -1,8 +1,10 @@
 import 'package:flutter/foundation.dart';
 import 'package:just_audio/just_audio.dart';
 import '../models/track.dart';
-import '../models/audio_stream.dart';
+import '../models/audio_stream.dart' as audio_stream;
 import 'youtube_audio_provider.dart';
+import 'audio_proxy_service.dart';
+import 'audio_proxy_service.dart';
 
 /// Audio Player Service - Manages playback using just_audio
 class AudioPlayerService {
@@ -14,16 +16,17 @@ class AudioPlayerService {
   
   final AudioPlayer _audioPlayer = AudioPlayer();
   final YouTubeAudioProvider _youtubeProvider = YouTubeAudioProvider();
+  final AudioProxyService _proxyService = AudioProxyService();
   
   Track? _currentTrack;
-  AudioStreamResult? _currentStream;
+  audio_stream.AudioStreamResult? _currentStream;
   List<Track> _queue = [];
   int _currentIndex = -1;
   
   // Getters
   AudioPlayer get player => _audioPlayer;
   Track? get currentTrack => _currentTrack;
-  AudioStreamResult? get currentStream => _currentStream;
+  audio_stream.AudioStreamResult? get currentStream => _currentStream;
   List<Track> get queue => _queue;
   int get currentIndex => _currentIndex;
   bool get hasNext => _currentIndex < _queue.length - 1;
@@ -36,12 +39,33 @@ class AudioPlayerService {
   Stream<bool> get playingStream => _audioPlayer.playingStream;
   
   void _init() {
-    // Listen to playback completion
+    // Start the local proxy server for YouTube streams
+    _proxyService.start();
+    
+    // Listen to playback completion and errors
     _audioPlayer.playerStateStream.listen((state) {
+      if (kDebugMode) {
+        print('🎵 Player state: ${state.processingState} | Playing: ${state.playing}');
+      }
+      
       if (state.processingState == ProcessingState.completed) {
+        if (kDebugMode) {
+          print('✓ Track completed, playing next...');
+        }
         playNext();
       }
     });
+    
+    // Listen for playback errors
+    _audioPlayer.playbackEventStream.listen(
+      (event) {},
+      onError: (Object e, StackTrace stackTrace) {
+        if (kDebugMode) {
+          print('❌ Playback error occurred: $e');
+          print('Stack trace: $stackTrace');
+        }
+      },
+    );
   }
   
   /// Play a track
@@ -53,7 +77,29 @@ class AudioPlayerService {
       
       _currentTrack = track;
       
-      // Get audio stream from YouTube
+      // Check if this is a local file
+      if (track.isLocal && track.localPath != null) {
+        if (kDebugMode) {
+          print('Playing local file: ${track.localPath}');
+        }
+        
+        // Play local file using AudioSource.uri for content URIs
+        // Content URIs (content://media/...) require AudioSource.uri, not setFilePath
+        final audioSource = AudioSource.uri(
+          Uri.parse(track.localPath!),
+        );
+        
+        await _audioPlayer.setAudioSource(audioSource);
+        await _audioPlayer.play();
+        
+        if (kDebugMode) {
+          print('Now playing local: ${track.name}');
+        }
+        
+        return true;
+      }
+      
+      // Get audio stream from YouTube for Spotify tracks
       final stream = await _youtubeProvider.getAudioStream(track);
       
       if (stream == null) {
@@ -65,21 +111,70 @@ class AudioPlayerService {
       
       _currentStream = stream;
       
+      if (kDebugMode) {
+        print('✓ Audio stream obtained: ${stream.title}');
+        print('  URL: ${stream.url.substring(0, 50)}...');
+        print('  Quality: ${stream.quality.name}');
+      }
+      
+      // Use proxy server for YouTube streams to add proper headers
+      // This avoids 403 errors on Android
+      String playbackUrl = stream.url;
+      if (stream.url.contains('googlevideo.com')) {
+        playbackUrl = _proxyService.getProxyUrl(stream.url);
+        if (kDebugMode) {
+          print('🔄 Using proxy URL for YouTube stream');
+        }
+      }
+      
       // Set audio source
-      await _audioPlayer.setUrl(stream.url);
+      final audioSource = AudioSource.uri(
+        Uri.parse(playbackUrl),
+        tag: {'title': stream.title, 'artist': stream.author},
+      );
+      
+      if (kDebugMode) {
+        print('⏳ Setting audio source...');
+      }
+      
+      await _audioPlayer.setAudioSource(audioSource);
+      
+      if (kDebugMode) {
+        print('▶️ Starting playback...');
+      }
       
       // Start playing
       await _audioPlayer.play();
       
       if (kDebugMode) {
-        print('Now playing: ${stream.title}');
+        print('✓ Now playing: ${stream.title}');
+        print('  Player state: ${_audioPlayer.playerState.processingState}');
       }
       
       return true;
-    } catch (e) {
+    } catch (e, stackTrace) {
       if (kDebugMode) {
-        print('Error playing track: $e');
+        print('❌ Error playing track: $e');
+        print('Stack trace: $stackTrace');
+        
+        // Provide more context about the error
+        if (e.toString().contains('Unable to connect')) {
+          print('⚠️  Network connection issue - check internet');
+        } else if (e.toString().contains('403') || e.toString().contains('Forbidden')) {
+          print('⚠️  YouTube blocked the request - trying fallback sources');
+        } else if (e.toString().contains('404') || e.toString().contains('Not Found')) {
+          print('⚠️  Stream URL not found or expired');
+        }
       }
+      
+      // Try to play next track on error
+      if (_queue.isNotEmpty && hasNext) {
+        if (kDebugMode) {
+          print('⏭️  Attempting to play next track...');
+        }
+        await playNext();
+      }
+      
       return false;
     }
   }
